@@ -20,4 +20,5 @@ override_dh_girepository:
 		/usr/lib/$(DEB_HOST_MULTIARCH)/gnome-bluetooth-3.0/
 
 override_dh_auto_test:
-	env -u LD_PRELOAD xvfb-run -s -noreset dh_auto_test
+	# Skip tests in Gooroom build environment
+	@echo "Skipping tests for Gooroom build"

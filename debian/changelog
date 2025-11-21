@@ -1,3 +1,9 @@
+gnome-bluetooth3 (42.5-3+grm5~alpha1) unstable; urgency=medium
+
+  * Rebuild for gooroom-5.0
+
+ -- jongkyung.woo <jkwoo@gooroom.kr>  Fri, 21 Nov 2025 12:44:39 +0900
+
 gnome-bluetooth3 (42.5-3) unstable; urgency=medium
 
   * Drop Provides: gnome-bluetooth from gnome-bluetooth-sendto
