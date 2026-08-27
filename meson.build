@@ -1,6 +1,6 @@
 project(
   'gnome-bluetooth', 'c',
-  version: '42.5',
+  version: '47.1',
   license: 'GPL2+',
   default_options: 'buildtype=debugoptimized',
   meson_version: '>= 0.58.0',
@@ -97,11 +97,11 @@ add_project_arguments(common_flags + compiler_flags, language: 'c')
 
 gio_dep = dependency('gio-2.0', version: '>= 2.44')
 gio_unix_dep = dependency('gio-unix-2.0')
-gtk_dep = dependency('gtk4', version: '>= 4.4')
+gtk_dep = dependency('gtk4', version: '>= 4.15.2')
 gsound_dep = dependency('gsound')
 libadwaita_dep = dependency(
   'libadwaita-1',
-  version: '>= 1.1',
+  version: '>= 1.6.beta',
   fallback: ['libadwaita', 'libadwaita_dep'],
   default_options: ['examples=false', 'introspection=disabled', 'tests=false', 'vapi=false'],
 )

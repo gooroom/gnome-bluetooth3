@@ -36,6 +36,7 @@
 
 #include "config.h"
 
+#define _GNU_SOURCE
 #include <string.h>
 #include <glib/gi18n-lib.h>
 #include <gio/gio.h>
@@ -186,11 +187,12 @@ phone_oui_to_icon_name (const char *bdaddr)
 }
 
 static const char *
-icon_override (const char    *bdaddr,
-	       BluetoothType  type)
+icon_override (const char    *name,
+	       const char    *bdaddr,
+	       BluetoothType *type)
 {
 	/* audio-card, you're ugly */
-	switch (type) {
+	switch (*type) {
 	case BLUETOOTH_TYPE_HEADSET:
 		return "audio-headset";
 	case BLUETOOTH_TYPE_HEADPHONES:
@@ -203,6 +205,12 @@ icon_override (const char    *bdaddr,
 		return "video-display";
 	case BLUETOOTH_TYPE_SCANNER:
 		return "scanner";
+	case BLUETOOTH_TYPE_MOUSE:
+		if (name && strcasestr (name, "tablet")) {
+			*type = BLUETOOTH_TYPE_TABLET;
+			return "input-tablet";
+		}
+		/* fallthrough */
 	case BLUETOOTH_TYPE_REMOTE_CONTROL:
 	case BLUETOOTH_TYPE_WEARABLE:
 	case BLUETOOTH_TYPE_TOY:
@@ -215,11 +223,14 @@ icon_override (const char    *bdaddr,
 static void
 device_resolve_type_and_icon (Device1 *device, BluetoothType *type, const char **icon)
 {
+	const char *name;
+
 	g_return_if_fail (type);
 	g_return_if_fail (icon);
 
-	if (g_strcmp0 (device1_get_name (device), "ION iCade Game Controller") == 0 ||
-	    g_strcmp0 (device1_get_name (device), "8Bitdo Zero GamePad") == 0) {
+	name = device1_get_name (device);
+	if (g_strcmp0 (name, "ION iCade Game Controller") == 0 ||
+	    g_strcmp0 (name, "8Bitdo Zero GamePad") == 0) {
 		*type = BLUETOOTH_TYPE_JOYPAD;
 		*icon = "input-gaming";
 		return;
@@ -230,7 +241,7 @@ device_resolve_type_and_icon (Device1 *device, BluetoothType *type, const char *
 	if (*type == 0 || *type == BLUETOOTH_TYPE_ANY)
 		*type = bluetooth_class_to_type (device1_get_class (device));
 
-	*icon = icon_override (device1_get_address (device), *type);
+	*icon = icon_override (name, device1_get_address (device), type);
 
 	if (!*icon) {
 		*icon = device1_get_icon (device);
@@ -391,8 +402,8 @@ unqueue_device_removal (BluetoothClient *client)
 
 			device = g_list_model_get_item (G_LIST_MODEL (client->list_store), i);
 			if (g_str_equal (path, bluetooth_device_get_object_path (device))) {
-				g_signal_emit (G_OBJECT (client), signals[DEVICE_REMOVED], 0, path);
 				g_list_store_remove (client->list_store, i);
+				g_signal_emit (G_OBJECT (client), signals[DEVICE_REMOVED], 0, path);
 				found = TRUE;
 				break;
 			}
@@ -1204,9 +1215,6 @@ _bluetooth_client_set_default_adapter_discovering (BluetoothClient *client,
 	g_autoptr(GDBusProxy) adapter = NULL;
 	GVariantBuilder builder;
 
-	if (client->discovery_started == discovering)
-		return;
-
 	adapter = _bluetooth_client_get_default_adapter (client);
 	if (adapter == NULL) {
 		g_debug ("%s discovery requested, but no default adapter",
@@ -1214,6 +1222,15 @@ _bluetooth_client_set_default_adapter_discovering (BluetoothClient *client,
 		client->discovery_started = FALSE;
 		return;
 	}
+
+	if (!adapter1_get_powered (client->default_adapter) && discovering) {
+		g_debug("Starting discovery requested, but default adapter is unpowered");
+		client->discovery_started = FALSE;
+		return;
+	}
+
+	if (client->discovery_started == discovering)
+		return;
 
 	client->discovery_started = discovering;
 

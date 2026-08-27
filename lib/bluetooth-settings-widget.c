@@ -49,20 +49,20 @@ struct _BluetoothSettingsWidget {
 
 	/* Pairing */
 	BluetoothAgent      *agent;
-	GtkWindow           *pairing_dialog;
+	AdwDialog           *pairing_dialog;
 	GHashTable          *pairing_devices; /* key=object-path, value=boolean */
 
 	/* Properties */
-	GtkWindow           *properties_dialog;
+	AdwDialog           *properties_dialog;
 	char                *selected_bdaddr;
 	char                *selected_name;
 	char                *selected_object_path;
 
 	/* Device section */
+        GtkWidget           *page;
 	GtkWidget           *device_list;
 	GtkAdjustment       *focus_adjustment;
 	GtkSizeGroup        *row_sizegroup;
-	GtkWidget           *device_stack;
 	GtkWidget           *device_spinner;
 	GHashTable          *connecting_devices; /* key=bdaddr, value=boolean */
 
@@ -71,7 +71,6 @@ struct _BluetoothSettingsWidget {
 	GHashTable          *devices_type; /* key=bdaddr, value=guint32 */
 
 	/* Sharing section */
-	GtkWidget           *explanation_group;
 	gboolean             has_console;
 	GDBusProxy          *session_proxy;
 };
@@ -92,8 +91,6 @@ static guint signals[LAST_SIGNAL] = { 0 };
 #define MOUSE_PREFS		"mouse"
 #define SOUND_PREFS		"sound"
 
-#define ICON_SIZE 128
-
 /* We'll try to connect to the device repeatedly for that
  * amount of time before we bail out */
 #define CONNECT_TIMEOUT 3.0
@@ -107,23 +104,22 @@ static guint signals[LAST_SIGNAL] = { 0 };
 #define GNOME_SESSION_DBUS_OBJECT    "/org/gnome/SessionManager"
 #define GNOME_SESSION_DBUS_INTERFACE "org.gnome.SessionManager"
 
-#define FILLER_PAGE                  "filler-page"
-#define DEVICES_PAGE                 "devices-page"
-
 enum {
-	CONNECTING_NOTEBOOK_PAGE_SWITCH = 0,
-	CONNECTING_NOTEBOOK_PAGE_SPINNER = 1
+	CONNECTING_STATE_IDLE = 0,
+	CONNECTING_STATE_LOADING = 1
 };
 
 static void
-set_connecting_page (BluetoothSettingsWidget *self,
-		     int                      page)
+set_connecting_state (BluetoothSettingsWidget *self,
+		     int                      state)
 {
-	if (page == CONNECTING_NOTEBOOK_PAGE_SPINNER)
-		gtk_spinner_start (GTK_SPINNER (WID ("connecting_spinner")));
-	gtk_notebook_set_current_page (GTK_NOTEBOOK (WID ("connecting_notebook")), page);
-	if (page == CONNECTING_NOTEBOOK_PAGE_SWITCH)
-		gtk_spinner_stop (GTK_SPINNER (WID ("connecting_spinner")));
+	if (state == CONNECTING_STATE_LOADING) {
+		gtk_widget_set_visible (GTK_WIDGET (WID ("connecting_spinner")), TRUE);
+		gtk_widget_set_sensitive (GTK_WIDGET (WID ("switch_connection")), FALSE);
+	} else {
+		gtk_widget_set_visible (GTK_WIDGET (WID ("connecting_spinner")), FALSE);
+		gtk_widget_set_sensitive (GTK_WIDGET (WID ("switch_connection")), TRUE);
+	}
 }
 
 static void
@@ -162,6 +158,7 @@ has_default_adapter (BluetoothSettingsWidget *self)
 typedef struct {
 	char             *bdaddr;
 	BluetoothSettingsWidget *self;
+	gboolean          state;
 } ConnectData;
 
 static void
@@ -188,12 +185,15 @@ connect_done (GObject      *source_object,
 		button = GTK_SWITCH (WID ("switch_connection"));
 
 		/* Ensure the switch position is in the correct place. */
-		gtk_switch_set_active (button, gtk_switch_get_state (button));
-
-		if (success == FALSE) {
+		if (success) {
+			gtk_switch_set_state (button, data->state);
+			gtk_switch_set_active (button, data->state);
+		} else {
+			gtk_switch_set_state (button, !data->state);
+			gtk_switch_set_active (button, !data->state);
 			g_debug ("Connection failed to %s: %s", data->bdaddr, error->message);
 		}
-		set_connecting_page (self, CONNECTING_NOTEBOOK_PAGE_SWITCH);
+		set_connecting_state (self, CONNECTING_STATE_IDLE);
 	}
 
 	remove_connecting (self, data->bdaddr);
@@ -225,13 +225,8 @@ add_device_type (BluetoothSettingsWidget *self,
 static void
 setup_pairing_dialog (BluetoothSettingsWidget *self)
 {
-	GtkWidget *toplevel;
-
-	g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
-	self->pairing_dialog = GTK_WINDOW (bluetooth_pairing_dialog_new ());
-	toplevel = GTK_WIDGET (gtk_widget_get_native (GTK_WIDGET (self)));
-	gtk_window_set_transient_for (self->pairing_dialog, GTK_WINDOW (toplevel));
-	gtk_window_set_modal (self->pairing_dialog, TRUE);
+	g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
+	self->pairing_dialog = ADW_DIALOG (bluetooth_pairing_dialog_new ());
 }
 
 static gboolean
@@ -318,17 +313,17 @@ get_icade_pincode (char **pin_display_str)
 }
 
 static void
-display_cb (GtkDialog *dialog,
+display_cb (AdwDialog *dialog,
 	    int        response,
 	    gpointer   user_data)
 {
 	BluetoothSettingsWidget *self = user_data;
 
-	g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
+	g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
 }
 
 static void
-enter_pin_cb (GtkDialog *dialog,
+enter_pin_cb (AdwDialog *dialog,
 	      int        response,
 	      gpointer   user_data)
 {
@@ -349,7 +344,7 @@ enter_pin_cb (GtkDialog *dialog,
 						       g_variant_new ("(s)", pin));
 
 		if (bluetooth_pairing_dialog_get_mode (BLUETOOTH_PAIRING_DIALOG (self->pairing_dialog)) == BLUETOOTH_PAIRING_MODE_PIN_QUERY) {
-			g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
+			g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
 			return;
 		}
 		bluetooth_pairing_dialog_set_mode (BLUETOOTH_PAIRING_DIALOG (self->pairing_dialog),
@@ -360,7 +355,7 @@ enter_pin_cb (GtkDialog *dialog,
 		g_dbus_method_invocation_return_dbus_error (invocation,
 							    "org.bluez.Error.Canceled",
 							    "User cancelled pairing");
-		g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
+		g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
 		return;
 	}
 
@@ -370,7 +365,7 @@ enter_pin_cb (GtkDialog *dialog,
 }
 
 static void
-confirm_remote_pin_cb (GtkDialog *dialog,
+confirm_remote_pin_cb (AdwDialog *dialog,
 		       int        response,
 		       gpointer   user_data)
 {
@@ -394,7 +389,7 @@ confirm_remote_pin_cb (GtkDialog *dialog,
 		g_dbus_method_invocation_return_dbus_error (invocation, "org.bluez.Error.Rejected", "Pairing refused from settings panel");
 	}
 
-	g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
+	g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
 }
 
 static void
@@ -488,7 +483,7 @@ pincode_callback (GDBusMethodInvocation *invocation,
 				  G_CALLBACK (confirm_remote_pin_cb), user_data);
 	}
 
-	gtk_window_present (self->pairing_dialog);
+	adw_dialog_present (self->pairing_dialog, GTK_WIDGET (self));
 }
 
 static void
@@ -509,7 +504,7 @@ cancel_setup_cb (GObject      *source_object,
 }
 
 static void
-display_passkey_or_pincode_cb (GtkDialog *dialog,
+display_passkey_or_pincode_cb (AdwDialog *dialog,
 			       int        response,
 			       gpointer   user_data)
 {
@@ -529,7 +524,7 @@ display_passkey_or_pincode_cb (GtkDialog *dialog,
 		g_assert_not_reached ();
 	}
 
-	g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
+	g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
 }
 
 static void
@@ -563,7 +558,7 @@ display_passkey_callback (GDBusMethodInvocation *invocation,
 				"path", g_strdup (g_dbus_proxy_get_object_path (device)),
 				g_free);
 
-	gtk_window_present (self->pairing_dialog);
+	adw_dialog_present (self->pairing_dialog, GTK_WIDGET (self));
 }
 
 static void
@@ -627,7 +622,7 @@ display_pincode_callback (GDBusMethodInvocation *invocation,
 	g_object_set_data_full (G_OBJECT (self->pairing_dialog),
 				"path", g_strdup (g_dbus_proxy_get_object_path (device)),
 				g_free);
-	gtk_window_present (self->pairing_dialog);
+	adw_dialog_present (self->pairing_dialog, GTK_WIDGET (self));
 
 	g_dbus_method_invocation_return_value (invocation, NULL);
 }
@@ -652,11 +647,12 @@ cancel_callback (GDBusMethodInvocation *invocation,
 
 	g_debug ("cancel_callback ()");
 
-	g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
+	g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
 
 	child = gtk_widget_get_first_child (self->device_list);
 	while (child) {
-		g_object_set (G_OBJECT (child), "pairing", FALSE, NULL);
+		if (GTK_IS_LIST_BOX_ROW (child))
+			g_object_set (G_OBJECT (child), "pairing", FALSE, NULL);
 		child = gtk_widget_get_next_sibling (child);
 	}
 
@@ -666,7 +662,7 @@ cancel_callback (GDBusMethodInvocation *invocation,
 }
 
 static void
-confirm_cb (GtkDialog *dialog,
+confirm_cb (AdwDialog *dialog,
 	    int        response,
 	    gpointer   user_data)
 {
@@ -681,7 +677,7 @@ confirm_cb (GtkDialog *dialog,
 							    "org.bluez.Error.Canceled",
 							    "User cancelled pairing");
 	}
-	g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
+	g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
 }
 
 static void
@@ -708,7 +704,7 @@ confirm_callback (GDBusMethodInvocation *invocation,
 			  G_CALLBACK (confirm_cb), user_data);
 	g_object_set_data (G_OBJECT (self->pairing_dialog), "invocation", invocation);
 
-	gtk_window_present (self->pairing_dialog);
+	adw_dialog_present (self->pairing_dialog, GTK_WIDGET (self));
 }
 
 static void
@@ -731,11 +727,11 @@ authorize_callback (GDBusMethodInvocation *invocation,
 			  G_CALLBACK (confirm_cb), user_data);
 	g_object_set_data (G_OBJECT (self->pairing_dialog), "invocation", invocation);
 
-	gtk_window_present (self->pairing_dialog);
+	adw_dialog_present (self->pairing_dialog, GTK_WIDGET (self));
 }
 
 static void
-authorize_service_cb (GtkDialog *dialog,
+authorize_service_cb (AdwDialog *dialog,
 		      int        response,
 		      gpointer   user_data)
 {
@@ -756,7 +752,7 @@ authorize_service_cb (GtkDialog *dialog,
 		msg = g_strdup_printf ("Rejecting service auth (HID): not paired or trusted");
 		g_dbus_method_invocation_return_dbus_error (invocation, "org.bluez.Error.Rejected", msg);
 	}
-	g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
+	g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
 }
 
 static void
@@ -814,7 +810,7 @@ authorize_service_callback (GDBusMethodInvocation *invocation,
 		g_object_set_data_full (G_OBJECT (invocation), "device", g_object_ref (device), g_object_unref);
 		g_object_set_data (G_OBJECT (self->pairing_dialog), "invocation", invocation);
 
-		gtk_window_present (self->pairing_dialog);
+		adw_dialog_present (self->pairing_dialog, GTK_WIDGET (self));
 	}
 }
 
@@ -882,6 +878,9 @@ connect_callback (GObject      *source_object,
 			data->timeout_id = g_timeout_add (500, connect_timeout_cb, data);
 			return;
 		}
+
+		set_connecting_state (data->self, CONNECTING_STATE_IDLE);
+
 		g_debug ("Failed to connect to device %s: %s", data->device, error->message);
 	}
 
@@ -922,7 +921,7 @@ create_callback (GObject      *source_object,
 		if (g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
 			return;
 
-		g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
+		g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
 
 		turn_off_pairing (user_data, path);
 
@@ -951,7 +950,7 @@ create_callback (GObject      *source_object,
 		return;
 	}
 
-	g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
+	g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
 
 	g_hash_table_remove (self->pairing_devices, path);
 
@@ -1062,6 +1061,7 @@ switch_connected_state_set (GtkSwitch               *button,
 	data = g_new0 (ConnectData, 1);
 	data->bdaddr = g_strdup (self->selected_bdaddr);
 	data->self = self;
+	data->state = state;
 
 	if (gtk_switch_get_active (button))
 		g_object_set (G_OBJECT (self->client),
@@ -1075,7 +1075,7 @@ switch_connected_state_set (GtkSwitch               *button,
 					  data);
 
 	add_connecting (self, data->bdaddr);
-	set_connecting_page (self, CONNECTING_NOTEBOOK_PAGE_SPINNER);
+	set_connecting_state (self, CONNECTING_STATE_LOADING);
 
 	return TRUE;
 }
@@ -1090,7 +1090,6 @@ update_properties (BluetoothSettingsWidget *self,
 	g_auto(GStrv) uuids = NULL;
 	char *bdaddr, *alias;
 	g_autofree char *icon = NULL;
-	guint i;
 
 	if (self->debug)
 		bluetooth_device_dump (device);
@@ -1110,63 +1109,63 @@ update_properties (BluetoothSettingsWidget *self,
 	self->selected_object_path = g_strdup (bluetooth_device_get_object_path (device));
 
 	/* Hide all the buttons now, and show them again if we need to */
-	gtk_widget_hide (WID ("keyboard_button"));
-	gtk_widget_hide (WID ("sound_button"));
-	gtk_widget_hide (WID ("mouse_button"));
-	gtk_widget_hide (WID ("send_button"));
+	gtk_widget_set_visible (WID ("keyboard_button_row"), FALSE);
+	gtk_widget_set_visible (WID ("sound_button_row"), FALSE);
+	gtk_widget_set_visible (WID ("mouse_button_row"), FALSE);
+	gtk_widget_set_visible (WID ("send_button_row"), FALSE);
+
+        /* Properties dialog title */
+        adw_dialog_set_title (ADW_DIALOG (WID ("properties_dialog")), alias);
 
 	/* Name */
-	gtk_window_set_title (GTK_WINDOW (self->properties_dialog), alias);
+        gtk_label_set_label (GTK_LABEL (WID ("device_name")), alias);
 	g_free (self->selected_name);
 	self->selected_name = alias;
 
 	/* Icon */
-	gtk_image_set_from_icon_name (GTK_IMAGE (WID ("image")), icon);
+        gtk_image_set_from_icon_name (GTK_IMAGE (WID ("device_icon")), icon);
 
 	/* Connection */
 	button = GTK_SWITCH (WID ("switch_connection"));
 
 	gtk_switch_set_state (button, connected);
+	gtk_switch_set_active (button, connected);
 	if (is_connecting (self, bdaddr)) {
-		set_connecting_page (self, CONNECTING_NOTEBOOK_PAGE_SPINNER);
+		set_connecting_state (self, CONNECTING_STATE_LOADING);
 	} else {
-		set_connecting_page (self, CONNECTING_NOTEBOOK_PAGE_SWITCH);
+		set_connecting_state (self, CONNECTING_STATE_IDLE);
 	}
 
 	/* Paired */
-	gtk_label_set_text (GTK_LABEL (WID ("paired_label")),
-			    paired ? _("Yes") : _("No"));
+	adw_action_row_set_subtitle (ADW_ACTION_ROW (WID ("paired_row")),
+				     paired ? _("Yes") : _("No"));
 
 	/* UUIDs */
-	gtk_widget_set_sensitive (GTK_WIDGET (button), connectable);
-	for (i = 0; uuids && uuids[i] != NULL; i++) {
-		if (g_str_equal (uuids[i], "OBEXObjectPush")) {
-			gtk_widget_show (WID ("send_button"));
-			break;
-		}
-	}
+	if (uuids && g_strv_contains ((const char * const*) uuids, "OBEXObjectPush"))
+		gtk_widget_set_visible (WID ("send_button_row"), TRUE);
 
 	/* Type */
-	gtk_label_set_text (GTK_LABEL (WID ("type_label")), bluetooth_type_to_string (type));
+	adw_action_row_set_subtitle (ADW_ACTION_ROW (WID ("type_row")),
+				     bluetooth_type_to_string (type));
 	switch (type) {
 	case BLUETOOTH_TYPE_KEYBOARD:
-		gtk_widget_show (WID ("keyboard_button"));
+		gtk_widget_set_visible (WID ("keyboard_button_row"), TRUE);
 		break;
 	case BLUETOOTH_TYPE_MOUSE:
 	case BLUETOOTH_TYPE_TABLET:
-		gtk_widget_show (WID ("mouse_button"));
+		gtk_widget_set_visible (WID ("mouse_button_row"), TRUE);
 		break;
 	case BLUETOOTH_TYPE_HEADSET:
 	case BLUETOOTH_TYPE_HEADPHONES:
 	case BLUETOOTH_TYPE_OTHER_AUDIO:
-		gtk_widget_show (WID ("sound_button"));
+		gtk_widget_set_visible (WID ("sound_button_row"), TRUE);
 	default:
 		/* others? */
 		;
 	}
 
 	/* Address */
-	gtk_label_set_text (GTK_LABEL (WID ("address_label")), bdaddr);
+	adw_action_row_set_subtitle (ADW_ACTION_ROW (WID ("address_row")), bdaddr);
 
 	g_free (self->selected_bdaddr);
 	self->selected_bdaddr = bdaddr;
@@ -1181,32 +1180,29 @@ switch_panel (BluetoothSettingsWidget *self,
 		       0, panel);
 }
 
-static gboolean
-keyboard_callback (GtkButton        *button,
+static void
+keyboard_callback (AdwButtonRow            *row,
 		   BluetoothSettingsWidget *self)
 {
 	switch_panel (self, KEYBOARD_PREFS);
-	return TRUE;
-}
-
-static gboolean
-mouse_callback (GtkButton        *button,
-		BluetoothSettingsWidget *self)
-{
-	switch_panel (self, MOUSE_PREFS);
-	return TRUE;
-}
-
-static gboolean
-sound_callback (GtkButton        *button,
-		BluetoothSettingsWidget *self)
-{
-	switch_panel (self, SOUND_PREFS);
-	return TRUE;
 }
 
 static void
-send_callback (GtkButton               *button,
+mouse_callback (AdwButtonRow            *row,
+		BluetoothSettingsWidget *self)
+{
+	switch_panel (self, MOUSE_PREFS);
+}
+
+static void
+sound_callback (AdwButtonRow            *row,
+                BluetoothSettingsWidget *self)
+{
+	switch_panel (self, SOUND_PREFS);
+}
+
+static void
+send_callback (AdwButtonRow            *row,
 	       BluetoothSettingsWidget *self)
 {
 	g_autoptr(GError) error = NULL;
@@ -1224,7 +1220,7 @@ update_visibility (BluetoothSettingsWidget *self)
 
 	g_object_get (G_OBJECT (self->client), "default-adapter-name", &name, NULL);
 	if (name != NULL) {
-		g_autofree char *label = NULL;
+		g_autofree char *description = NULL;
 		g_autofree char *path = NULL;
 		g_autofree char *uri = NULL;
 
@@ -1234,10 +1230,11 @@ update_visibility (BluetoothSettingsWidget *self)
 		/* translators: first %s is the name of the computer, for example:
 		 * Visible as “Bastien Nocera’s Computer” followed by the
 		 * location of the Downloads folder.*/
-		label = g_strdup_printf (_("Visible as “%s” and available for Bluetooth file transfers. Transferred files are placed in the <a href=\"%s\">Downloads</a> folder."), name, uri);
-		adw_preferences_group_set_description (ADW_PREFERENCES_GROUP (self->explanation_group), label);
-	}
-	gtk_widget_set_visible (self->explanation_group, name != NULL);
+		description = g_strdup_printf (_("Visible as “%s” and available for Bluetooth file transfers. Transferred files are placed in the <a href=\"%s\">Downloads</a> folder."), name, uri);
+		adw_preferences_page_set_description (ADW_PREFERENCES_PAGE (self->page), description);
+	} else {
+                adw_preferences_page_set_description (ADW_PREFERENCES_PAGE (self->page), NULL);
+        }
 }
 
 static void
@@ -1287,45 +1284,43 @@ remove_selected_device (BluetoothSettingsWidget *self)
 }
 
 static void
-confirm_dialog_response_cb (GtkDialog *dialog,
-			    gint       response,
-			    gpointer   user_data)
+confirm_dialog_remove_cb (AdwAlertDialog *dialog,
+                          gchar     *response,
+                          gpointer   user_data)
 {
 	BluetoothSettingsWidget *self = user_data;
 
-	if (response == GTK_RESPONSE_ACCEPT) {
-		remove_selected_device (self);
-		gtk_widget_hide (GTK_WIDGET (self->properties_dialog));
-	}
-
-	gtk_window_destroy (GTK_WINDOW (dialog));
+	remove_selected_device (self);
+        adw_dialog_force_close (self->properties_dialog);
 }
 
 static void
 show_confirm_dialog (BluetoothSettingsWidget *self,
 		     const char *name)
 {
-	GtkWidget *dialog;
+	AdwDialog *dialog;
 
-	dialog = gtk_message_dialog_new (GTK_WINDOW (self->properties_dialog),
-					 GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-					 GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
-					 _("Remove “%s” from the list of devices?"), name);
-	g_object_set (G_OBJECT (dialog), "secondary-text",
-		      _("If you remove the device, you will have to set it up again before next use."),
-		      NULL);
+	dialog = adw_alert_dialog_new (_("Forget Device?"), NULL);
 
-	gtk_dialog_add_button (GTK_DIALOG (dialog), _("_Cancel"), GTK_RESPONSE_CANCEL);
-	gtk_dialog_add_button (GTK_DIALOG (dialog), _("_Remove"), GTK_RESPONSE_ACCEPT);
+        adw_alert_dialog_format_body (ADW_ALERT_DIALOG (dialog),
+                                      _("“%s” will be removed from your saved devices. "
+                                                 "You will have to set it up again to use it."), name);
 
-	g_signal_connect (dialog, "response", G_CALLBACK (confirm_dialog_response_cb), self);
 
-	gtk_widget_show (dialog);
+	adw_alert_dialog_add_responses (ADW_ALERT_DIALOG (dialog),
+                                        "cancel", _("_Cancel"),
+				        "forget", _("_Forget"),
+				        NULL);
+	adw_alert_dialog_set_response_appearance (ADW_ALERT_DIALOG (dialog), "forget", ADW_RESPONSE_DESTRUCTIVE);
+
+	g_signal_connect (dialog, "response::forget", G_CALLBACK (confirm_dialog_remove_cb), self);
+
+        adw_dialog_present (dialog, GTK_WIDGET (self));
 }
 
 static void
-delete_clicked (GtkButton               *button,
-		BluetoothSettingsWidget *self)
+delete_callback (AdwButtonRow              *row,
+		 BluetoothSettingsWidget   *self)
 {
 	show_confirm_dialog (self, self->selected_name);
 }
@@ -1420,8 +1415,7 @@ static void
 activate_row (BluetoothSettingsWidget *self,
               GtkListBoxRow    *row)
 {
-	GtkWindow *w;
-	GtkWidget *toplevel;
+	AdwDialog *w;
 	g_autoptr(BluetoothDevice) device = NULL;
 	gboolean paired, trusted, is_setup;
 
@@ -1433,13 +1427,15 @@ activate_row (BluetoothSettingsWidget *self,
 	is_setup = paired || trusted;
 
 	if (is_setup) {
+		GtkWidget *page;
+
 		update_properties (self, device);
 
+		page = WID ("preferences_page");
+		adw_preferences_page_scroll_to_top (ADW_PREFERENCES_PAGE (page));
+
 		w = self->properties_dialog;
-		toplevel = GTK_WIDGET (gtk_widget_get_native (GTK_WIDGET (self)));
-		gtk_window_set_transient_for (w, GTK_WINDOW (toplevel));
-		gtk_window_set_modal (w, TRUE);
-		gtk_window_present (w);
+		adw_dialog_present (w, GTK_WIDGET (self));
 	} else {
 		start_pairing (self, row);
 	}
@@ -1451,12 +1447,12 @@ add_device_section (BluetoothSettingsWidget *self)
 	/* Discoverable spinner */
 	self->device_spinner = WID ("device_spinner");
 	g_object_bind_property (G_OBJECT (self->client), "default-adapter-setup-mode",
-				G_OBJECT (self->device_spinner), "spinning",
+				G_OBJECT (self->device_spinner), "visible",
 				G_BINDING_SYNC_CREATE);
 
 	/* Discoverable label placeholder, the real name is set in update_visibility().
 	 * If you ever see this string during normal use, please file a bug. */
-	self->explanation_group = WID ("explanation_group");
+	self->page = WID ("page");
 	update_visibility (self);
 
 	self->device_list = WID ("device_list");
@@ -1465,8 +1461,6 @@ add_device_section (BluetoothSettingsWidget *self)
 				    (GtkListBoxSortFunc)device_sort_func, NULL, NULL);
 	g_signal_connect_swapped (self->device_list, "row-activated",
 				  G_CALLBACK (activate_row), self);
-
-	self->device_stack = WID ("device_stack");
 }
 
 static void
@@ -1535,10 +1529,6 @@ device_added_cb (BluetoothClient *client,
 	gtk_list_box_append (GTK_LIST_BOX (self->device_list), row);
 	gtk_size_group_add_widget (self->row_sizegroup, row);
 
-	gtk_stack_set_transition_type (GTK_STACK (self->device_stack),
-				       GTK_STACK_TRANSITION_TYPE_SLIDE_DOWN);
-	gtk_stack_set_visible_child_name (GTK_STACK (self->device_stack), DEVICES_PAGE);
-
 	g_signal_connect_object (G_OBJECT (device), "notify",
 				 G_CALLBACK (device_changed_cb), self, 0);
 }
@@ -1573,15 +1563,9 @@ device_removed_cb (BluetoothClient *client,
 		}
 	}
 
-	if (found) {
-		if (gtk_widget_get_first_child (self->device_list) == NULL) {
-			gtk_stack_set_transition_type (GTK_STACK (self->device_stack),
-						       GTK_STACK_TRANSITION_TYPE_NONE);
-			gtk_stack_set_visible_child_name (GTK_STACK (self->device_stack), FILLER_PAGE);
-		}
-	} else {
-		g_debug ("Didn't find a row to remove for tree path %s", object_path);
-	}
+        if (!found) {
+             g_debug ("Didn't find a row to remove for tree path %s", object_path);
+        }
 }
 
 static void
@@ -1603,32 +1587,20 @@ devices_coldplug (BluetoothSettingsWidget *self)
 static void
 setup_properties_dialog (BluetoothSettingsWidget *self)
 {
-	GtkStyleContext *context;
+	self->properties_dialog = ADW_DIALOG (WID ("properties_dialog"));
 
-	self->properties_dialog = g_object_new (GTK_TYPE_DIALOG, "use-header-bar", TRUE, NULL);
-	gtk_window_set_hide_on_close (self->properties_dialog, TRUE);
-	gtk_widget_set_size_request (GTK_WIDGET (self->properties_dialog), 380, -1);
-	gtk_window_set_resizable (self->properties_dialog, FALSE);
-	gtk_window_set_child (self->properties_dialog, WID ("properties_vbox"));
-
-	g_signal_connect (G_OBJECT (WID ("delete_button")), "clicked",
-			  G_CALLBACK (delete_clicked), self);
-	g_signal_connect (G_OBJECT (WID ("mouse_button")), "clicked",
+	g_signal_connect (G_OBJECT (WID ("delete_button_row")), "activated",
+			  G_CALLBACK (delete_callback), self);
+	g_signal_connect (G_OBJECT (WID ("mouse_button_row")), "activated",
 			  G_CALLBACK (mouse_callback), self);
-	g_signal_connect (G_OBJECT (WID ("keyboard_button")), "clicked",
+	g_signal_connect (G_OBJECT (WID ("keyboard_button_row")), "activated",
 			  G_CALLBACK (keyboard_callback), self);
-	g_signal_connect (G_OBJECT (WID ("sound_button")), "clicked",
+	g_signal_connect (G_OBJECT (WID ("sound_button_row")), "activated",
 			  G_CALLBACK (sound_callback), self);
-	g_signal_connect (G_OBJECT (WID ("send_button")), "clicked",
+	g_signal_connect (G_OBJECT (WID ("send_button_row")), "activated",
 			  G_CALLBACK (send_callback), self);
 	g_signal_connect (G_OBJECT (WID ("switch_connection")), "state-set",
 			  G_CALLBACK (switch_connected_state_set), self);
-
-	/* Styling */
-	gtk_image_set_pixel_size (GTK_IMAGE (WID ("image")), ICON_SIZE);
-
-	context = gtk_widget_get_style_context (WID ("delete_button"));
-	gtk_style_context_add_class (context, "destructive-action");
 }
 
 static void
@@ -1785,8 +1757,8 @@ bluetooth_settings_widget_finalize (GObject *object)
 	BluetoothSettingsWidget *self = BLUETOOTH_SETTINGS_WIDGET(object);
 
 	g_clear_object (&self->agent);
-	g_clear_pointer (&self->properties_dialog, gtk_window_destroy);
-	g_clear_pointer (&self->pairing_dialog, gtk_window_destroy);
+	g_clear_pointer (&self->properties_dialog, adw_dialog_force_close);
+	g_clear_pointer (&self->pairing_dialog, adw_dialog_force_close);
 	g_clear_object (&self->session_proxy);
 
 	obex_agent_down ();

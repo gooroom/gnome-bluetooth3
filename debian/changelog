@@ -1,14 +1,95 @@
-gnome-bluetooth3 (42.5-3+grm5u1) gooroom-5.0; urgency=medium
+gnome-bluetooth3 (47.1-1) unstable; urgency=medium
 
-  * local package: Release for gooroom-5.0
+  * New upstream release
 
- -- jongkyung.woo <jkwoo@gooroom.kr>  Thu, 07 May 2026 15:36:55 +0900
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Thu, 17 Oct 2024 09:41:44 -0400
 
-gnome-bluetooth3 (42.5-3+grm5~alpha1) unstable; urgency=medium
+gnome-bluetooth3 (47.0-2) unstable; urgency=medium
 
-  * Rebuild for gooroom-5.0
+  * Release to unstable
 
- -- jongkyung.woo <jkwoo@gooroom.kr>  Fri, 21 Nov 2025 12:44:39 +0900
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Mon, 16 Sep 2024 08:15:26 -0400
+
+gnome-bluetooth3 (47.0-1) experimental; urgency=medium
+
+  * Team upload
+  * New upstream release
+
+ -- Nathan Pratta Teodosio <nathan.teodosio@canonical.com>  Fri, 13 Sep 2024 12:38:22 +0200
+
+gnome-bluetooth3 (47~rc-1) experimental; urgency=medium
+
+  * Team upload
+  * New upstream release
+
+ -- Nathan Pratta Teodosio <nathan.teodosio@canonical.com>  Fri, 06 Sep 2024 10:33:46 +0200
+
+gnome-bluetooth3 (47~beta-1) experimental; urgency=medium
+
+  * New upstream release
+  * Bump minimum GTK4 & libadwaita
+  * Bump Standards Version to 4.7.0
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Thu, 08 Aug 2024 21:59:33 -0400
+
+gnome-bluetooth3 (46.0-1) unstable; urgency=medium
+
+  * New upstream release
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Thu, 28 Mar 2024 11:37:23 -0400
+
+gnome-bluetooth3 (46~beta-1) unstable; urgency=medium
+
+  * New upstream release
+  * Bump minimum libadwaita to 1.4
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Thu, 08 Feb 2024 07:10:43 -0500
+
+gnome-bluetooth3 (42.8-1) unstable; urgency=medium
+
+  * New upstream release
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Mon, 05 Feb 2024 08:06:19 -0500
+
+gnome-bluetooth3 (42.7-2) unstable; urgency=medium
+
+  * Team upload
+  * d/control: Explicitly build-depend on gir1.2-girepository-2.0.
+    This is imported by tests/integration-test.py, and will need to switch
+    from being part of gir1.2-glib-2.0 to being its own independent
+    binary package during the GNOME 46 cycle, so build-depend on it
+    separately.  It's also pulled in by libgirepository1.0-dev, but
+    that's less obvious.
+    Build-depending on the canonical name will also help to keep track
+    of the packages that will need adjustment when pygobject switches
+    from GIRepository-2.0 to GIRepository-3.0.
+  * Add proposed patch to fix build-time test regression with dbusmock
+    0.30.0. (Closes: #1058116)
+    One test will still fail with dbusmock 0.30.1, which is a dbusmock
+    regression fixed in 0.30.2.
+  * d/control, d/rules: Don't build documentation with -Pnodoc or -B
+  * d/control: Add ${gir:Depends}, ${gir:Provides} where appropriate.
+    This allows users of GnomeBluetooth-3.0.gir to build-depend on it by
+    its systematic name gir1.2-gnomebluetooth-3.0.
+
+ -- Simon McVittie <smcv@debian.org>  Sun, 31 Dec 2023 14:39:46 +0000
+
+gnome-bluetooth3 (42.7-1) unstable; urgency=medium
+
+  * New upstream release
+  * Stop using debian/control.in and dh_gnome_clean
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Mon, 27 Nov 2023 09:38:20 -0500
+
+gnome-bluetooth3 (42.6-1) unstable; urgency=medium
+
+  [ Jeremy Bícha ]
+  * New upstream release
+
+  [ Simon McVittie ]
+  * d/clean: Clean up tests/__pycache__/ (Closes: #1044612)
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Wed, 16 Aug 2023 08:39:27 -0400
 
 gnome-bluetooth3 (42.5-3) unstable; urgency=medium
 

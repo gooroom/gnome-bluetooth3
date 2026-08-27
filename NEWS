@@ -1,3 +1,43 @@
+ver 47.1:
+This version contains a fix for the devices page staying empty on load
+in some circumstances, as well as translation updates.
+
+ver 47.0:
+This versions contains translation updates, a crash fix when cancelling pairing,
+pairing support for the Kawai CA501 music keyboard, and a fix for a device
+properties accessibility regression.
+
+ver 47.rc:
+This version makes the pairing dialogue adaptive, as well as updating
+translations.
+
+ver 47.beta:
+This version contains translation updates and build fixes. It also ports
+some widgets to use libadwaita's spinner instead of GTK's, simplifying
+the code.
+
+ver 47.alpha:
+This version fixes the devices list when empty, improves the dialogue when
+removing a device, and ports a number of widgets to their modern libadwaita
+equivalents.
+
+ver 46.0:
+This version contains translation updates.
+
+ver 46.beta:
+This version modernises the look of the properties dialogue. It also includes
+all the fixes available in version 42.8.
+
+ver 42.7:
+This version fixes bugs that stopped the Obex Push server from automatically
+accepting files from paired devices and caused the device's Connection switch to
+appear out of sync with the connection state. This version also contains build
+fixes and updated translations.
+
+ver 42.6:
+This version fixes problems with icons for mice and tablets, updates status labels
+to be dimmed by default, and contains updated translations.
+
 ver 42.5:
 This version fixes the pairing dialogue misbehaving for some Bluetooth Classic
 keyboards, with the passkey disappearing after the first digit is typed.

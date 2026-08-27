@@ -53,8 +53,9 @@ except ImportError:
 
 # Out-of-process tests
 class OopTests(dbusmock.DBusTestCase):
-    @classmethod
     def setUp(self):
+        super().setUp()
+
         if GNOME_BLUETOOTH_PRIV_UNAVAILABLE:
             sys.stderr.write('Could not find GnomeBluetoothPriv gobject-introspection data in the build dir: %s\n' % str(e))
             sys.exit(1)
@@ -146,12 +147,17 @@ class OopTests(dbusmock.DBusTestCase):
         num_devices = 0
         num_mice = 0
         num_devices_signal = 0
+        num_items = 0
         def device_added_cb(client, device):
             nonlocal num_devices_signal
             num_devices_signal += 1
+            nonlocal num_items
+            num_items = list_store.get_n_items()
         def device_removed_cb(client, path):
             nonlocal num_devices_signal
             num_devices_signal -= 1
+            nonlocal num_items
+            num_items = list_store.get_n_items()
         self.client.connect('device-added', device_added_cb)
         self.client.connect('device-removed', device_removed_cb)
 
@@ -194,6 +200,7 @@ class OopTests(dbusmock.DBusTestCase):
         self.wait_for_condition(lambda: list_store.get_n_items() == 0, timeout=0.1)
         self.assertEqual(list_store.get_n_items(), 0)
         self.assertEqual(num_devices_signal, 0)
+        self.assertEqual(num_items, 0)
 
     def test_default_adapter(self):
         bus = dbus.SystemBus()
@@ -266,6 +273,13 @@ class OopTests(dbusmock.DBusTestCase):
         self.wait_for_mainloop()
         self.assertEqual(dbusprops_bluez.Get('org.bluez.Adapter1', 'Powered'), False)
         self.assertEqual(self.client.props.default_adapter_state, GnomeBluetoothPriv.AdapterState.OFF)
+
+        # Verify that discovery doesn't start when unpowered
+        self.assertEqual (self.client.props.default_adapter_setup_mode, False)
+        self.client.props.default_adapter_setup_mode = True
+        self.wait_for_mainloop()
+        self.assertEqual (self.client.props.default_adapter_setup_mode, False)
+
         self.client.props.default_adapter_powered = True
         # NOTE: this should be "turning on"
         self.assertEqual(self.client.props.default_adapter_state, GnomeBluetoothPriv.AdapterState.OFF)
@@ -476,6 +490,7 @@ class Tests(dbusmock.DBusTestCase):
 
     @classmethod
     def setUpClass(cls):
+        super().setUpClass()
         os.environ['G_MESSAGES_DEBUG'] = 'all'
         os.environ['G_DEBUG'] = 'fatal_warnings'
         cls.start_system_bus()
@@ -496,8 +511,10 @@ class Tests(dbusmock.DBusTestCase):
         cls.p_mock_bluez.wait()
         cls.p_mock_upower.terminate()
         cls.p_mock_upower.wait()
+        super().tearDownClass()
 
     def setUp(self):
+        super().setUp()
         self.obj_bluez.Reset()
         self.dbusmock = dbus.Interface(self.obj_bluez, dbusmock.MOCK_IFACE)
         self.dbusmock_bluez = dbus.Interface(self.obj_bluez, 'org.bluez.Mock')

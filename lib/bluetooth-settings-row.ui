@@ -3,15 +3,16 @@
   <template class="BluetoothSettingsRow" parent="AdwActionRow">
     <property name="activatable">True</property>
     <child type="suffix">
-      <object class="GtkSpinner" id="spinner">
-        <property name="valign">center</property>
-      </object>
+      <object class="AdwSpinner" id="spinner"/>
     </child>
     <child type="suffix">
       <object class="GtkLabel" id="status">
         <property name="valign">center</property>
         <property name="vexpand">True</property>
         <property name="label" translatable="yes">Not Set Up</property>
+        <style>
+          <class name="dim-label"/>
+        </style>
       </object>
     </child>
   </template>
