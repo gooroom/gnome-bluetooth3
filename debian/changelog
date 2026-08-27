@@ -1,3 +1,23 @@
+gnome-bluetooth3 (47.1-1+grm5u1) gooroom-5.0; urgency=medium
+
+  * Rebuild for gooroom-5.0 on Debian 47.1-1 (trixie)
+  * Skip dh_auto_test (xvfb not available in the build environment)
+  * Drop stray debian/files left from a previous build
+
+ -- jongkyung.woo <jkwoo@gooroom.kr>  Thu, 27 Aug 2026 13:51:53 +0900
+
+gnome-bluetooth3 (42.5-3+grm5u1) gooroom-5.0; urgency=medium
+
+  * local package: Release for gooroom-5.0
+
+ -- jongkyung.woo <jkwoo@gooroom.kr>  Thu, 07 May 2026 15:36:55 +0900
+
+gnome-bluetooth3 (42.5-3+grm5~alpha1) unstable; urgency=medium
+
+  * Rebuild for gooroom-5.0
+
+ -- jongkyung.woo <jkwoo@gooroom.kr>  Fri, 21 Nov 2025 12:44:39 +0900
+
 gnome-bluetooth3 (47.1-1) unstable; urgency=medium
 
   * New upstream release

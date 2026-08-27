@@ -1,7 +1,8 @@
 Source: gnome-bluetooth3
 Section: gnome
 Priority: optional
-Maintainer: Debian GNOME Maintainers <pkg-gnome-maintainers@lists.alioth.debian.org>
+Maintainer: Gooroom <gooroom@gooroom.kr>
+XSBC-Original-Maintainer: Debian GNOME Maintainers <pkg-gnome-maintainers@lists.alioth.debian.org>
 Uploaders: Jeremy Bícha <jbicha@ubuntu.com>, Laurent Bigonville <bigon@debian.org>, Sebastien Bacher <seb128@debian.org>
 Build-Depends: debhelper-compat (= 13),
                dh-sequence-gir,
@@ -27,8 +28,8 @@ Build-Depends-Indep: gtk-doc-tools <!nodoc>,
                      libgtk-4-doc <!nodoc>,
 Rules-Requires-Root: no
 Standards-Version: 4.7.0
-Vcs-Browser: https://salsa.debian.org/gnome-team/gnome-bluetooth3
-Vcs-Git: https://salsa.debian.org/gnome-team/gnome-bluetooth3.git
+Vcs-Browser: https://github.com/gooroom/gnome-bluetooth3
+Vcs-Git: https://github.com/gooroom/gnome-bluetooth3.git
 Homepage: https://wiki.gnome.org/Projects/GnomeBluetooth
 
 Package: libgnome-bluetooth-3.0-13
