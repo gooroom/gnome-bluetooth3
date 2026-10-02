@@ -1,8 +1,7 @@
 gnome-bluetooth3 (47.1-1+grm5u1) gooroom-5.0; urgency=medium
 
-  * Rebuild for gooroom-5.0 on Debian 47.1-1 (trixie)
-  * Skip dh_auto_test (xvfb not available in the build environment)
-  * Drop stray debian/files left from a previous build
+  * [#1338 #1339] Update to Debian gnome-bluetooth 47.1-1 (trixie stable),
+    replacing the bookworm-era 42.5.
 
  -- jongkyung.woo <jkwoo@gooroom.kr>  Thu, 27 Aug 2026 13:51:53 +0900
 
